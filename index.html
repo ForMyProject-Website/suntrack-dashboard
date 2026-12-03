@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SunTrack｜太陽能自動追日系統監控</title>
+<style>
+  :root{
+    --bg: #0B1220;
+    --bg-grid: #101a2e;
+    --panel: #131C30;
+    --panel-border: #22304a;
+    --text: #E8EAF0;
+    --text-muted: #7C8698;
+    --gold: #E8A93A;
+    --gold-dim: #a8823a;
+    --green: #4ADE80;
+    --amber: #FBBF24;
+    --red: #F87171;
+    --font-ui: 'Inter', -apple-system, "Segoe UI", "Noto Sans TC", sans-serif;
+    --font-mono: 'JetBrains Mono', 'Roboto Mono', monospace;
+  }
+
+  * { box-sizing: border-box; margin:0; padding:0; }
+
+  body{
+    background:
+      linear-gradient(var(--bg-grid) 1px, transparent 1px) 0 0 / 100% 40px,
+      linear-gradient(90deg, var(--bg-grid) 1px, transparent 1px) 0 0 / 40px 100%,
+      var(--bg);
+    color: var(--text);
+    font-family: var(--font-ui);
+    min-height: 100vh;
+    padding: 20px 16px 48px;
+  }
+
+  .wrap{ max-width: 1100px; margin: 0 auto; }
+
+  @media (min-width: 640px){
+    body{ padding: 32px 24px 64px; }
+  }
+
+  /* ---------- Header ---------- */
+  header{
+    display:flex;
+    flex-direction: column;
+    align-items:flex-start;
+    gap:14px;
+    border-bottom: 1px solid var(--panel-border);
+    padding-bottom: 16px;
+    margin-bottom: 20px;
+  }
+  @media (min-width: 640px){
+    header{
+      flex-direction: row;
+      justify-content:space-between;
+      align-items:flex-end;
+      padding-bottom: 20px;
+      margin-bottom: 28px;
+    }
+  }
+  .brand-eyebrow{
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.15em;
+    color: var(--gold);
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  h1{
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  @media (min-width: 640px){ h1{ font-size: 28px; } }
+  .header-right{ text-align:left; width:100%; display:flex; flex-direction:column; gap:6px; }
+  @media (min-width: 640px){ .header-right{ text-align:right; width:auto; } }
+  .system-badge{
+    display:inline-flex;
+    flex-wrap:wrap;
+    max-width:100%;
+    align-items:center;
+    gap:8px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    padding: 6px 12px;
+    border-radius: 20px;
+    border: 1px solid var(--panel-border);
+    background: rgba(255,255,255,0.02);
+  }
+  .dot{ width:8px; height:8px; border-radius:50%; background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .dot.warn{ background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+  .dot.err{ background: var(--red); box-shadow: 0 0 8px var(--red); }
+  .clock{
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 6px;
+  }
+  .mock-flag{
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--bg);
+    background: var(--gold);
+    padding: 2px 8px;
+    border-radius: 4px;
+    letter-spacing: 0.05em;
+    margin-left: 8px;
+  }
+  .mock-flag.live{ background: var(--green); }
+  .mock-flag.stale{ background: var(--amber); }
+
+  .ip-config{
+    display:flex;
+    gap: 8px;
+    width: 100%;
+  }
+  @media (min-width: 640px){ .ip-config{ width:auto; } }
+  .ip-config input{
+    flex:1;
+    min-width: 0;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 9px 12px;
+  }
+  .ip-config input::placeholder{ color: var(--text-muted); }
+  .ip-config button{
+    font-family: var(--font-mono);
+    font-size: 12px;
+    background: var(--gold);
+    color: var(--bg);
+    border: none;
+    border-radius: 8px;
+    padding: 9px 14px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .ip-config button:active{ opacity: 0.85; }
+
+  /* ---------- Grid ---------- */
+  .grid{
+    display:grid;
+    grid-template-columns: 1fr;
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+  @media (min-width: 640px){ .grid{ grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 24px; } }
+  @media (min-width: 960px){ .grid{ grid-template-columns: 1fr 1fr 1.2fr; gap: 20px; margin-bottom: 28px; } }
+
+  .card{
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 12px;
+    padding: 16px;
+    display:flex;
+    flex-direction:column;
+  }
+  @media (min-width: 640px){ .card{ padding: 20px; } }
+  .card-title{
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    margin-bottom: 16px;
+  }
+  .status-pill{
+    font-family: var(--font-mono);
+    font-size: 10px;
+    padding: 3px 8px;
+    border-radius: 12px;
+  }
+  .status-pill.ok{ background: rgba(74,222,128,0.12); color: var(--green); }
+  .status-pill.warn{ background: rgba(251,191,36,0.12); color: var(--amber); }
+  .status-pill.err{ background: rgba(248,113,113,0.12); color: var(--red); }
+
+  .metric-row{
+    display:flex;
+    justify-content:space-between;
+    align-items:baseline;
+    padding: 9px 0;
+    border-bottom: 1px dashed var(--panel-border);
+  }
+  .metric-row:last-child{ border-bottom:none; }
+  .metric-label{ font-size: 13px; color: var(--text-muted); }
+  .metric-value{ font-family: var(--font-mono); font-size: 15px; }
+  .metric-value.big{ font-size: 26px; font-weight:600; }
+  .metric-value.warn{ color: var(--amber); }
+  .metric-sub{ font-size: 11px; color: var(--text-muted); margin-left: 6px; }
+
+  /* 環境感測卡：寬螢幕時橫跨兩欄，內部再分多欄排列 */
+  @media (min-width: 640px){ .card.wide{ grid-column: span 2; } }
+  .env-grid{ display:grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); column-gap: 28px; }
+
+  /* battery gauge */
+  .battery-shell{
+    display:flex; align-items:center; gap:14px; margin: 4px 0 14px;
+  }
+  .battery-body{
+    width: 90px; height: 42px;
+    border: 2px solid var(--panel-border);
+    border-radius: 6px;
+    position: relative;
+    padding: 3px;
+    display:flex;
+  }
+  .battery-body::after{
+    content:"";
+    position:absolute;
+    right:-7px; top: 12px;
+    width:5px; height:18px;
+    background: var(--panel-border);
+    border-radius: 0 3px 3px 0;
+  }
+  .battery-fill{
+    height:100%;
+    border-radius: 3px;
+    background: var(--green);
+    transition: width .6s ease;
+  }
+  .battery-pct{ font-family: var(--font-mono); font-size: 28px; font-weight:700; }
+
+  /* ---------- Sun arc (signature element) ---------- */
+  .arc-card{ align-items:center; }
+  .arc-wrap{ width:100%; }
+  svg text{ font-family: var(--font-mono); fill: var(--text-muted); }
+  .angle-readout{
+    display:flex;
+    justify-content:space-between;
+    margin-top: 14px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+  .angle-readout .val{ color: var(--gold); font-size: 16px; font-weight:700; }
+  .angle-delta{ font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+
+  /* ---------- Error log ---------- */
+  .log-section{
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .log-header{
+    display:flex; flex-direction:column; gap:12px;
+    padding: 16px;
+    border-bottom: 1px solid var(--panel-border);
+  }
+  @media (min-width: 640px){
+    .log-header{ flex-direction:row; justify-content:space-between; align-items:center; padding: 18px 20px; }
+  }
+  .log-header h2{ font-size: 15px; font-weight:600; }
+  .filter-tabs{ display:flex; gap:6px; flex-wrap:wrap; }
+  .filter-tabs button{
+    font-family: var(--font-mono);
+    font-size: 11px;
+    background: transparent;
+    border: 1px solid var(--panel-border);
+    color: var(--text-muted);
+    padding: 6px 10px;
+    border-radius: 6px;
+    cursor:pointer;
+  }
+  .filter-tabs button.active{
+    border-color: var(--gold-dim);
+    color: var(--gold);
+    background: rgba(232,169,58,0.08);
+  }
+
+  table{ width:100%; border-collapse: collapse; }
+  thead th{
+    text-align:left;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing:0.05em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    padding: 10px 20px;
+    border-bottom: 1px solid var(--panel-border);
+  }
+  tbody td{
+    padding: 12px 20px;
+    font-size: 13px;
+    border-bottom: 1px solid var(--panel-border);
+  }
+  tbody tr:last-child td{ border-bottom:none; }
+  tbody tr:hover{ background: rgba(255,255,255,0.015); }
+
+  /* 手機直式：表格轉為卡片列表 */
+  @media (max-width: 639px){
+    thead{ display:none; }
+    table, tbody, tr, td{ display:block; width:100%; }
+    tbody tr{
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--panel-border);
+      display:flex; flex-direction:column; gap:6px;
+    }
+    tbody td{
+      padding: 0;
+      border-bottom: none;
+      display:flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items:flex-start;
+    }
+    tbody td::before{
+      content: attr(data-label);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      flex-shrink:0;
+      padding-top:1px;
+    }
+    tbody td.msg-cell{
+      justify-content:flex-start;
+      flex-direction:column;
+      gap:2px;
+    }
+  }
+  .ts{ font-family: var(--font-mono); color: var(--text-muted); font-size: 12px; }
+  .comp-tag{
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: rgba(255,255,255,0.04);
+  }
+  .sev{
+    display:inline-flex; align-items:center; gap:6px;
+    font-family: var(--font-mono); font-size: 11px;
+  }
+  .sev .dot{ width:6px; height:6px; }
+
+  .empty-state{
+    padding: 40px 20px;
+    text-align:center;
+    color: var(--text-muted);
+    font-size: 13px;
+  }
+
+  footer{
+    margin-top: 24px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+    text-align:center;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div>
+      <div class="brand-eyebrow">solar auto-tracking system</div>
+      <h1>SunTrack 監控系統</h1>
+    </div>
+    <div class="header-right">
+      <span class="system-badge"><span class="dot" id="sysDot"></span><span id="sysText">系統正常</span><span class="mock-flag" id="dataFlag">模擬資料</span></span>
+      <div class="clock" id="clock">--:--:--</div>
+      <div class="ip-config">
+        <input type="text" id="esp32Ip" placeholder="區網直連才需要：ESP32 IP（留空＝雲端）" inputmode="decimal">
+        <button id="connectBtn">連線</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="grid">
+
+    <!-- 太陽能板 -->
+    <div class="card">
+      <div class="card-title">
+        太陽能板
+        <span class="status-pill ok" id="panelPill">正常</span>
+      </div>
+      <div class="metric-row">
+        <span class="metric-label">輸出電壓</span>
+        <span class="metric-value" id="panelVoltage">--</span>
+      </div>
+      <div class="metric-row">
+        <span class="metric-label">輸出電流</span>
+        <span class="metric-value" id="panelCurrent">--</span>
+      </div>
+      <div class="metric-row">
+        <span class="metric-label">發電功率</span>
+        <span class="metric-value big" id="panelPower">--</span>
+      </div>
+    </div>
+
+    <!-- 電池電量 -->
+    <div class="card">
+      <div class="card-title">
+        電池電量
+        <span class="status-pill ok" id="batteryPill">正常</span>
+      </div>
+      <div class="battery-shell">
+        <div class="battery-body"><div class="battery-fill" id="batteryFill" style="width:78%"></div></div>
+        <div class="battery-pct" id="batteryPct">78%</div>
+      </div>
+      <div class="metric-row">
+        <span class="metric-label">電池電壓</span>
+        <span class="metric-value" id="batteryVoltage">--</span>
+      </div>
+      <div class="metric-row">
+        <span class="metric-label">充放電狀態</span>
+        <span class="metric-value" id="batteryState">--</span>
+      </div>
+    </div>
+
+    <!-- 追日角度（signature element） -->
+    <div class="card arc-card">
+      <div class="card-title" style="width:100%">
+        追日角度
+        <span class="status-pill ok" id="trackerPill">追蹤中</span>
+      </div>
+      <div class="arc-wrap">
+        <svg viewBox="0 0 260 140" width="100%">
+          <path d="M 20 120 A 110 110 0 0 1 240 120" fill="none" stroke="#22304a" stroke-width="2"/>
+          <text x="14" y="135" font-size="9">日出</text>
+          <text x="222" y="135" font-size="9">日落</text>
+          <!-- sun position marker -->
+          <g id="sunMarker">
+            <circle r="5" fill="#E8A93A"/>
+          </g>
+          <!-- panel angle marker -->
+          <g id="panelMarker">
+            <line x1="0" y1="0" x2="0" y2="-14" stroke="#4ADE80" stroke-width="3" stroke-linecap="round"/>
+          </g>
+        </svg>
+      </div>
+      <div class="angle-readout">
+        <div>
+          <div>水平角度</div>
+          <div class="val" id="panelAngle">--°</div>
+        </div>
+        <div style="text-align:right">
+          <div>太陽方位角</div>
+          <div class="val" id="sunAngle">--°</div>
+        </div>
+      </div>
+      <div class="angle-delta" id="angleDelta">追蹤誤差計算中...</div>
+      <div class="metric-row" style="margin-top:8px">
+        <span class="metric-label">垂直角度 / 太陽仰角</span>
+        <span class="metric-value" id="verticalAngle">--</span>
+      </div>
+    </div>
+
+    <!-- 雨遮狀態 -->
+    <div class="card">
+      <div class="card-title">
+        雨遮
+        <span class="status-pill ok" id="canopyPill">展開中</span>
+      </div>
+      <div class="metric-row">
+        <span class="metric-label">目前狀態</span>
+        <span class="metric-value big" id="canopyState">--</span>
+      </div>
+      <div class="metric-row">
+        <span class="metric-label">說明</span>
+        <span class="metric-value" style="font-size:12px;color:var(--text-muted)">氣壓驟降＋光線變暗時自動收合</span>
+      </div>
+    </div>
+
+    <!-- 環境感測：濕度、濕度變化、氣壓、氣壓變化、光敏電阻 -->
+    <div class="card wide">
+      <div class="card-title">
+        環境感測
+        <span class="status-pill ok" id="envPill">正常</span>
+      </div>
+      <div class="env-grid">
+        <div class="metric-row">
+          <span class="metric-label">濕度</span>
+          <span class="metric-value" id="envHumidity">--</span>
+        </div>
+        <div class="metric-row">
+          <span class="metric-label">濕度變化<span class="metric-sub" id="envHumWin"></span></span>
+          <span class="metric-value" id="envHumidityChange">--</span>
+        </div>
+        <div class="metric-row">
+          <span class="metric-label">氣壓</span>
+          <span class="metric-value" id="envPressure">--</span>
+        </div>
+        <div class="metric-row">
+          <span class="metric-label">氣壓變化<span class="metric-sub" id="envPresWin"></span></span>
+          <span class="metric-value" id="envPressureChange">--</span>
+        </div>
+        <div class="metric-row">
+          <span class="metric-label">光敏電阻讀值</span>
+          <span class="metric-value" id="envLdr">--</span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- 歷史錯誤紀錄 -->
+  <div class="log-section">
+    <div class="log-header">
+      <h2>歷史錯誤紀錄</h2>
+      <div class="filter-tabs">
+        <button class="active" data-filter="all">全部</button>
+        <button data-filter="太陽能板">太陽能板</button>
+        <button data-filter="電池">電池</button>
+        <button data-filter="追日馬達">追日馬達</button>
+        <button data-filter="雨遮">雨遮</button>
+      </div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:160px">時間</th>
+          <th style="width:110px">元件</th>
+          <th style="width:90px">嚴重程度</th>
+          <th>錯誤訊息</th>
+        </tr>
+      </thead>
+      <tbody id="logBody"></tbody>
+    </table>
+    <div class="empty-state" id="emptyState" style="display:none">此篩選條件下沒有錯誤紀錄</div>
+  </div>
+
+  <footer>
+    預設從雲端 (MQTT) 取得 ESP32 最後一次回報的資料，不限網路｜在同一個 Wi-Fi 下，可輸入 ESP32 的 IP 並按「連線」改為區網直連（即時）
+  </footer>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.16.1/dist/mqtt.min.js"></script>
+<script>
+/* =========================================================================
+   資料層：向 ESP32 (/api/telemetry, /api/errorlog) 要即時資料。
+   狀態有四種：
+     demo    沒填 IP            -> 示範用的模擬資料
+     live    抓到了             -> 即時資料
+     stale   曾經抓到、現在抓不到 (ESP32 在 Light Sleep 或離線) -> 沿用「上一筆真實資料」
+     offline 填了 IP 但從來沒連上過 -> 先顯示示範資料並標示無法連線
+   ========================================================================= */
+
+let esp32Base = "";       // 例如 "http://192.168.1.50"
+let dataState = "demo";   // "demo" | "live" | "stale" | "offline"
+let lastReading = null;   // 最後一次成功從 ESP32 拿到的真實數據
+let lastReadingTime = null;
+let hasRealLog = false;   // 是否已經拿過真實的錯誤紀錄
+let busy = false;         // 避免上一輪還沒結束，下一輪又開始
+
+/* ===== 雲端 (MQTT) 資料來源 =====
+   ESP32 每次醒來把最新資料以 retained 訊息發佈到 HiveMQ Cloud，網頁用 WebSocket 訂閱。
+   retained：broker 會保存最後一筆，網頁任何時候連上都會馬上收到，
+   所以在任何網路都看得到，ESP32 睡著時也有「上一筆」。 */
+const MQTT_URL = 'wss://YOUR-CLUSTER.s1.eu.hivemq.cloud:8884/mqtt';  // ★ 改成你的 HiveMQ 叢集網址
+const MQTT_USER = 'SunTrackerWebsite';  // 只能訂閱的帳號
+const MQTT_PASS = 'website';
+const MQTT_TOPIC = 'hcvs/suntrack/esp32';
+
+const mqttState = { reading: null, error: '', started: false };  // reading: { data, time }
+
+function startMqtt() {
+  if (mqttState.started) return;
+  mqttState.started = true;
+  if (MQTT_URL.includes('YOUR-CLUSTER')) { mqttState.error = '尚未設定雲端網址 (MQTT_URL)'; return; }
+  if (typeof mqtt === 'undefined') { mqttState.error = 'mqtt.js 沒有載入 (需要連到 cdn.jsdelivr.net)'; return; }
+
+  const client = mqtt.connect(MQTT_URL, {
+    username: MQTT_USER,
+    password: MQTT_PASS,
+    clientId: 'suntrack-web-' + Math.random().toString(16).slice(2, 10),
+    reconnectPeriod: 5000,
+    connectTimeout: 10000,
+  });
+
+  client.on('connect', () => {
+    mqttState.error = '';
+    client.subscribe(MQTT_TOPIC, { qos: 0 }, (err, granted) => {
+      if (err) mqttState.error = '訂閱失敗：' + err.message;
+      else if (granted && granted[0] && granted[0].qos === 128)
+        mqttState.error = '訂閱被拒絕：請檢查網站帳號的訂閱權限，主題要涵蓋 hcvs/suntrack/esp32 (注意是 suntrack，不是 sumtrack)';
+    });
+  });
+
+  client.on('message', (topic, payload) => {
+    try {
+      const d = JSON.parse(payload.toString());
+      mqttState.reading = { data: d, time: d.ts ? new Date(d.ts * 1000) : new Date() };
+      if (Array.isArray(d.log)) { errorLog = d.log; hasRealLog = true; }
+      tick();
+    } catch (e) {
+      mqttState.error = '收到無法解析的資料';
+    }
+  });
+
+  client.on('error', (err) => { mqttState.error = '連線錯誤：' + err.message; });
+}
+
+// 資料有多舊才算過舊：韌體會附上睡眠間隔 sleepSec，超過 1.5 倍再加 1 分鐘，就當作 ESP32 可能離線
+function getCloudReading() {
+  const r = mqttState.reading;
+  if (r) {
+    const sleepSec = (r.data && r.data.sleepSec) || 1800;
+    const ageMs = Date.now() - r.time.getTime();
+    dataState = ageMs > (sleepSec * 1.5 + 60) * 1000 ? 'cloudStale' : 'cloud';
+    return r.data;
+  }
+  if (mqttState.error) dataState = 'cloudError';
+  else if (mqttState.started) dataState = 'connecting';
+  else dataState = 'demo';
+  return getFallbackReading();
+}
+
+const fallbackErrorLog = [
+  { time: "07/19 14:32:08", component: "太陽能板", severity: "err",  message: "板面電壓異常低於閾值 (12.1V)" },
+  { time: "07/19 12:05:44", component: "追日馬達", severity: "warn", message: "追蹤角度誤差超過 3°，已自動校正" },
+  { time: "07/19 09:41:12", component: "電池",     severity: "warn", message: "電池溫度偏高 (41°C)" },
+  { time: "07/18 22:10:03", component: "電池",     severity: "err",  message: "充電電流異常中斷" },
+  { time: "07/18 18:55:37", component: "太陽能板", severity: "ok",   message: "系統自檢完成，恢復正常運作" },
+  { time: "07/18 15:20:19", component: "追日馬達", severity: "err",  message: "馬達回應逾時，追日暫停" },
+  { time: "07/18 08:12:44", component: "雨遮",     severity: "warn", message: "氣壓驟降且光線變暗，自動收合雨遮" },
+];
+let errorLog = fallbackErrorLog;
+
+const severityMeta = {
+  ok:   { label: "正常", dotClass: "" },
+  warn: { label: "警告", dotClass: "warn" },
+  err:  { label: "錯誤", dotClass: "err" },
+};
+
+function getFallbackReading() {
+  const now = new Date();
+  const hour = now.getHours() + now.getMinutes() / 60;
+  const t = Math.max(0, Math.min(1, (hour - 6) / 12));
+  const sunAzimuth = t * 180;
+  const sunElevation = Math.sin(t * Math.PI) * 90;
+  const hAngle = sunAzimuth + (Math.random() * 6 - 3);
+  const vAngle = sunElevation + (Math.random() * 6 - 3);
+  const battVoltage = 3.6 + Math.random() * 0.5;
+
+  return {
+    panel: {
+      voltage: (4 + Math.random() * 1.2).toFixed(2) + " V",
+      current: (0.3 + Math.random() * 0.4).toFixed(2) + " A",
+      power: (1.5 + Math.random() * 1.5).toFixed(2) + " W",
+      status: "ok",
+    },
+    battery: {
+      pct: Math.round(50 + Math.random() * 40),
+      voltage: battVoltage.toFixed(2) + " V",
+      state: Math.random() > 0.5 ? "充電中" : "放電中",
+      status: "ok",
+    },
+    tracker: {
+      horizontalAngle: Math.round(hAngle),
+      verticalAngle: Math.round(vAngle),
+      sunAzimuth: Math.round(sunAzimuth),
+      sunElevation: Math.round(sunElevation),
+      status: Math.abs(hAngle - sunAzimuth) > 5 ? "warn" : "ok",
+    },
+    canopy: {
+      state: "展開中",
+      status: "ok",
+    },
+    env: {
+      humidity: Math.round(55 + Math.random() * 20),
+      humidityChange: +(Math.random() * 4 - 1).toFixed(1),
+      pressure: +(1008 + Math.random() * 4).toFixed(1),
+      pressureChange: +(Math.random() * 0.6 - 0.4).toFixed(2),
+      windowMin: 30,
+      ldr: Math.round(1500 + Math.random() * 1500),
+      ldrDark: false,
+      rainSignal: false,
+    },
+  };
+}
+
+// 連不上時要盡快放棄 (ESP32 睡著時封包不會有回應，瀏覽器預設會等很久)
+async function fetchWithTimeout(url, ms = 2000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    return await fetch(url, { cache: "no-store", signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function getLiveReading() {
+  if (!esp32Base) {
+    return getCloudReading();  // 沒填 IP：走雲端 (MQTT)；MQTT 不可用時才是示範資料
+  }
+  try {
+    const res = await fetchWithTimeout(esp32Base + "/api/telemetry");
+    if (!res.ok) throw new Error("bad status");
+    const data = await res.json();
+    lastReading = data;
+    lastReadingTime = new Date();
+    dataState = "live";
+    return data;
+  } catch (err) {
+    if (lastReading) {
+      dataState = "stale";      // 沿用上一筆真實資料，不要換成模擬值
+      return lastReading;
+    }
+    dataState = "offline";      // 從來沒連上過，只能先顯示示範資料
+    return getFallbackReading();
+  }
+}
+
+async function refreshErrorLog() {
+  if (!esp32Base) { errorLog = fallbackErrorLog; hasRealLog = false; return; }
+  try {
+    const res = await fetchWithTimeout(esp32Base + "/api/errorlog");
+    if (!res.ok) throw new Error("bad status");
+    errorLog = await res.json();
+    hasRealLog = true;
+  } catch (err) {
+    if (!hasRealLog) errorLog = fallbackErrorLog;  // 拿過真實紀錄就保留上一份，不換回示範紀錄
+  }
+}
+
+function setPill(el, status, labels) {
+  el.className = "status-pill " + status;
+  el.textContent = labels[status];
+}
+
+async function render() {
+  const d = await getLiveReading();
+
+  const flag = document.getElementById("dataFlag");
+  flag.classList.remove("live", "stale");
+  if (dataState === "live") {
+    flag.textContent = "即時資料";
+    flag.classList.add("live");
+  } else if (dataState === "stale") {
+    const t = lastReadingTime.toLocaleTimeString("zh-TW", { hour12: false, hour: "2-digit", minute: "2-digit" });
+    flag.textContent = "休眠/離線・上次更新 " + t;
+    flag.classList.add("stale");
+  } else if (dataState === 'cloud' || dataState === 'cloudStale') {
+    const t = mqttState.reading.time;
+    const hhmm = t.toLocaleTimeString('zh-TW', { hour12: false, hour: '2-digit', minute: '2-digit' });
+    const mins = Math.max(0, Math.round((Date.now() - t.getTime()) / 60000));
+    flag.textContent = (dataState === 'cloud' ? '雲端資料・更新於 ' : '雲端資料過舊・更新於 ') + hhmm + '（' + mins + ' 分鐘前）';
+    flag.classList.add(dataState === 'cloud' ? 'live' : 'stale');
+  } else if (dataState === 'connecting') {
+    flag.textContent = '連線雲端中・示範資料';
+  } else if (dataState === 'cloudError') {
+    flag.textContent = '雲端連線失敗・示範資料｜' + mqttState.error;
+  } else if (dataState === "offline") {
+    flag.textContent = "無法連線・示範資料";
+  } else {
+    flag.textContent = "模擬資料";
+  }
+
+  // 太陽能板
+  document.getElementById("panelVoltage").textContent = d.panel.voltage;
+  document.getElementById("panelCurrent").textContent = d.panel.current;
+  document.getElementById("panelPower").textContent = d.panel.power;
+  setPill(document.getElementById("panelPill"), d.panel.status, { ok: "正常", warn: "警告", err: "異常" });
+
+  // 電池
+  document.getElementById("batteryPct").textContent = d.battery.pct + "%";
+  document.getElementById("batteryFill").style.width = d.battery.pct + "%";
+  document.getElementById("batteryFill").style.background =
+    d.battery.pct < 20 ? "var(--red)" : d.battery.pct < 40 ? "var(--amber)" : "var(--green)";
+  document.getElementById("batteryVoltage").textContent = d.battery.voltage;
+  document.getElementById("batteryState").textContent = d.battery.state;
+  setPill(document.getElementById("batteryPill"), d.battery.status, { ok: "正常", warn: "警告", err: "異常" });
+
+  // 追日角度（水平用弧形圖，垂直用文字）
+  document.getElementById("panelAngle").textContent = d.tracker.horizontalAngle + "°";
+  document.getElementById("sunAngle").textContent = d.tracker.sunAzimuth + "°";
+  document.getElementById("verticalAngle").textContent = d.tracker.verticalAngle + "° / " + d.tracker.sunElevation + "°";
+  const delta = d.tracker.horizontalAngle - d.tracker.sunAzimuth;
+  document.getElementById("angleDelta").textContent =
+    Math.abs(delta) <= 1 ? "追蹤精準，誤差在 ±1° 內" : `目前水平追蹤誤差 ${delta > 0 ? "+" : ""}${delta}°`;
+  setPill(document.getElementById("trackerPill"), d.tracker.status, { ok: "追蹤中", warn: "誤差偏大", err: "馬達異常" });
+
+  // sun arc 位置
+  const cx = 130, cy = 120, r = 110;
+  const sunRad = Math.PI - (d.tracker.sunAzimuth / 180) * Math.PI;
+  const sx = cx + r * Math.cos(sunRad);
+  const sy = cy - r * Math.sin(sunRad);
+  document.getElementById("sunMarker").setAttribute("transform", `translate(${sx},${sy})`);
+
+  const panelRad = Math.PI - (d.tracker.horizontalAngle / 180) * Math.PI;
+  const px = cx + (r - 14) * Math.cos(panelRad);
+  const py = cy - (r - 14) * Math.sin(panelRad);
+  const angleDeg = (panelRad * 180) / Math.PI - 90;
+  document.getElementById("panelMarker").setAttribute("transform", `translate(${px},${py}) rotate(${-angleDeg})`);
+
+  // 雨遮
+  document.getElementById("canopyState").textContent = d.canopy.state;
+  setPill(document.getElementById("canopyPill"), d.canopy.status, { ok: "展開中", warn: "已收合", err: "異常" });
+
+  // 環境感測 (舊版韌體沒有 env 欄位就略過)
+  if (d.env) renderEnv(d.env);
+
+  // 整體系統狀態
+  const statuses = [d.panel.status, d.battery.status, d.tracker.status, d.canopy.status];
+  const worst = statuses.includes("err") ? "err" : statuses.includes("warn") ? "warn" : "ok";
+  document.getElementById("sysDot").className = "dot" + (worst === "ok" ? "" : " " + worst);
+  document.getElementById("sysText").textContent =
+    worst === "ok" ? "系統正常" : worst === "warn" ? "系統警告" : "系統異常";
+}
+
+// 環境感測卡。null 代表韌體還沒有資料 (變化量要累積滿 6 筆取樣才算得出來)
+function renderEnv(e) {
+  const has = v => v !== null && v !== undefined;
+  const num = (v, digits, unit) => has(v) ? v.toFixed(digits) + " " + unit : "--";
+  const signed = (v, digits, unit) =>
+    !has(v) ? "累積中" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(digits) + " " + unit;
+
+  document.getElementById("envHumidity").textContent = num(e.humidity, 0, "%");
+  document.getElementById("envPressure").textContent = num(e.pressure, 1, "hPa");
+  document.getElementById("envHumidityChange").textContent = signed(e.humidityChange, 1, "%");
+  document.getElementById("envPressureChange").textContent = signed(e.pressureChange, 2, "hPa");
+
+  // 變化量涵蓋多久：沒有窗口資訊就不顯示
+  const win = has(e.windowMin) ? "（" + Math.round(e.windowMin) + " 分鐘內）" : "";
+  document.getElementById("envHumWin").textContent = win;
+  document.getElementById("envPresWin").textContent = win;
+
+  const ldr = document.getElementById("envLdr");
+  ldr.textContent = has(e.ldr) ? e.ldr + (e.ldrDark ? "（偏暗）" : "（明亮）") : "--";
+  ldr.classList.toggle("warn", !!e.ldrDark);
+
+  setPill(document.getElementById("envPill"), e.rainSignal ? "warn" : "ok", { ok: "正常", warn: "疑似降雨", err: "異常" });
+}
+
+function renderClock() {
+  document.getElementById("clock").textContent = new Date().toLocaleString("zh-TW", { hour12: false });
+}
+
+function renderLog(filter) {
+  const body = document.getElementById("logBody");
+  const rows = errorLog.filter(e => filter === "all" || e.component === filter);
+  document.getElementById("emptyState").style.display = rows.length ? "none" : "block";
+  body.innerHTML = rows.map(e => `
+    <tr>
+      <td class="ts" data-label="時間">${e.time}</td>
+      <td data-label="元件"><span class="comp-tag">${e.component}</span></td>
+      <td data-label="嚴重程度"><span class="sev"><span class="dot ${severityMeta[e.severity].dotClass}"></span>${severityMeta[e.severity].label}</span></td>
+      <td class="msg-cell" data-label="錯誤訊息">${e.message}</td>
+    </tr>
+  `).join("");
+}
+
+let currentFilter = "all";
+
+document.querySelectorAll(".filter-tabs button").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".filter-tabs button").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    currentFilter = btn.dataset.filter;
+    renderLog(currentFilter);
+  });
+});
+
+document.getElementById("connectBtn").addEventListener("click", async () => {
+  const input = document.getElementById("esp32Ip").value.trim();
+  esp32Base = input ? (input.startsWith("http") ? input : "http://" + input) : "";
+
+  // 換了 IP：把舊 IP 抓到的資料清掉，避免把別台的舊資料當成「上一筆」
+  lastReading = null;
+  lastReadingTime = null;
+  hasRealLog = false;
+
+  while (busy) await new Promise(r => setTimeout(r, 100));
+  await tick();
+});
+
+async function tick() {
+  if (busy) return;
+  busy = true;
+  try {
+    await render();  // 內部會更新 dataState
+    // 抓不到資料(休眠/離線)時不用再抓一次紀錄，省得多等一次逾時，紀錄維持上一份
+    if (dataState === "live" || dataState === "demo") await refreshErrorLog();
+    renderLog(currentFilter);
+  } finally {
+    busy = false;
+  }
+}
+
+// 手機切回網頁時立刻更新一次 (背景分頁的計時器會被瀏覽器大幅降速)
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) tick();
+});
+
+// 由 ESP32 自己提供這個頁面時 (網址是 http://ESP32的IP/)，韌體會在頁面從前面插入 window.SERVED_BY_ESP32。
+// 這時資料來源就是同一個網址，不用手動輸入 IP，也沒有 https 搁混合內容和跨來源的問題。
+if (window.SERVED_BY_ESP32) {
+  esp32Base = location.origin;
+  document.getElementById("esp32Ip").value = location.host;
+} else {
+  startMqtt();  // 不是由 ESP32 提供的頁面 -> 預設用雲端 MQTT 取得資料 (任何網路都可以)
+}
+
+tick();
+renderClock();
+setInterval(tick, 5000);
+setInterval(renderClock, 1000);
+</script>
+</body>
+</html>
