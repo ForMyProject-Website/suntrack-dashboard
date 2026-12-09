@@ -558,7 +558,7 @@ let busy = false;         // 避免上一輪還沒結束，下一輪又開始
    ESP32 每次醒來把最新資料以 retained 訊息發佈到 MQTT broker (EMQX Cloud)，網頁用 WebSocket 訂閱。
    retained：broker 會保存最後一筆，網頁任何時候連上都會馬上收到，
    所以在任何網路都看得到，ESP32 睡著時也有「上一筆」。 */
-const MQTT_URL = 'wss://YOUR-DEPLOYMENT.emqxsl.com:8084/mqtt';  // ★ 改成你的 EMQX Cloud 連線位址；8084 = WebSocket over TLS，路徑是 /mqtt
+const MQTT_URL = 'wss://od2d1001.ala.asia-southeast1.emqxsl.com:8084/mqtt';  // ★ 改成你的 EMQX Cloud 連線位址；8084 = WebSocket over TLS，路徑是 /mqtt
 const MQTT_USER = 'SunTrackerWebsite';  // 只能訂閱的帳號
 const MQTT_PASS = 'website';
 const MQTT_TOPIC = 'hcvs/suntrack/esp32';
