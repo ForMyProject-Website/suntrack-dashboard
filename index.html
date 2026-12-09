@@ -426,8 +426,9 @@
       <div class="arc-wrap">
         <svg viewBox="0 0 260 140" width="100%">
           <path d="M 20 120 A 110 110 0 0 1 240 120" fill="none" stroke="#22304a" stroke-width="2"/>
-          <text x="14" y="135" font-size="9">日出</text>
-          <text x="222" y="135" font-size="9">日落</text>
+          <text x="14" y="135" font-size="9">東</text>
+          <text x="222" y="135" font-size="9">西</text>
+          <text x="124" y="14" font-size="9">南</text>
           <!-- sun position marker -->
           <g id="sunMarker">
             <circle r="5" fill="#E8A93A"/>
@@ -440,7 +441,7 @@
       </div>
       <div class="angle-readout">
         <div>
-          <div>水平角度</div>
+          <div>面板方位角</div>
           <div class="val" id="panelAngle">--°</div>
         </div>
         <div style="text-align:right">
@@ -554,10 +555,10 @@ let hasRealLog = false;   // 是否已經拿過真實的錯誤紀錄
 let busy = false;         // 避免上一輪還沒結束，下一輪又開始
 
 /* ===== 雲端 (MQTT) 資料來源 =====
-   ESP32 每次醒來把最新資料以 retained 訊息發佈到 HiveMQ Cloud，網頁用 WebSocket 訂閱。
+   ESP32 每次醒來把最新資料以 retained 訊息發佈到 MQTT broker (EMQX Cloud)，網頁用 WebSocket 訂閱。
    retained：broker 會保存最後一筆，網頁任何時候連上都會馬上收到，
    所以在任何網路都看得到，ESP32 睡著時也有「上一筆」。 */
-const MQTT_URL = 'wss://YOUR-CLUSTER.s1.eu.hivemq.cloud:8884/mqtt';  // ★ 改成你的 HiveMQ 叢集網址
+const MQTT_URL = 'wss://YOUR-DEPLOYMENT.emqxsl.com:8084/mqtt';  // ★ 改成你的 EMQX Cloud 連線位址；8084 = WebSocket over TLS，路徑是 /mqtt
 const MQTT_USER = 'SunTrackerWebsite';  // 只能訂閱的帳號
 const MQTT_PASS = 'website';
 const MQTT_TOPIC = 'hcvs/suntrack/esp32';
@@ -567,7 +568,7 @@ const mqttState = { reading: null, error: '', started: false };  // reading: { d
 function startMqtt() {
   if (mqttState.started) return;
   mqttState.started = true;
-  if (MQTT_URL.includes('YOUR-CLUSTER')) { mqttState.error = '尚未設定雲端網址 (MQTT_URL)'; return; }
+  if (MQTT_URL.includes('YOUR-')) { mqttState.error = '尚未設定雲端網址 (MQTT_URL)'; return; }
   if (typeof mqtt === 'undefined') { mqttState.error = 'mqtt.js 沒有載入 (需要連到 cdn.jsdelivr.net)'; return; }
 
   const client = mqtt.connect(MQTT_URL, {
@@ -637,7 +638,7 @@ function getFallbackReading() {
   const now = new Date();
   const hour = now.getHours() + now.getMinutes() / 60;
   const t = Math.max(0, Math.min(1, (hour - 6) / 12));
-  const sunAzimuth = t * 180;
+  const sunAzimuth = 90 + t * 180;  // 羅盤方位角：東(90°) -> 南(180°) -> 西(270°)
   const sunElevation = Math.sin(t * Math.PI) * 90;
   const hAngle = sunAzimuth + (Math.random() * 6 - 3);
   const vAngle = sunElevation + (Math.random() * 6 - 3);
@@ -759,9 +760,9 @@ async function render() {
   }
 
   // 太陽能板
-  document.getElementById("panelVoltage").textContent = d.panel.voltage;
+  document.getElementById("panelVoltage").textContent = d.panel.voltage || "--";
   document.getElementById("panelCurrent").textContent = d.panel.current;
-  document.getElementById("panelPower").textContent = d.panel.power;
+  document.getElementById("panelPower").textContent = d.panel.power || "--";
   setPill(document.getElementById("panelPill"), d.panel.status, { ok: "正常", warn: "警告", err: "異常" });
 
   // 電池
@@ -784,12 +785,15 @@ async function render() {
 
   // sun arc 位置
   const cx = 130, cy = 120, r = 110;
-  const sunRad = Math.PI - (d.tracker.sunAzimuth / 180) * Math.PI;
+  // 方位角是羅盤角度 (正北=0°，順時針)：太陽白天只會從東(90°)走到西(270°)、中午在南(180°)，
+  // 所以弧形圖把 90~270° 畫成左到右，超出的部分停在兩端
+  const azToFrac = az => Math.min(1, Math.max(0, (az - 90) / 180));
+  const sunRad = Math.PI - azToFrac(d.tracker.sunAzimuth) * Math.PI;
   const sx = cx + r * Math.cos(sunRad);
   const sy = cy - r * Math.sin(sunRad);
   document.getElementById("sunMarker").setAttribute("transform", `translate(${sx},${sy})`);
 
-  const panelRad = Math.PI - (d.tracker.horizontalAngle / 180) * Math.PI;
+  const panelRad = Math.PI - azToFrac(d.tracker.horizontalAngle) * Math.PI;
   const px = cx + (r - 14) * Math.cos(panelRad);
   const py = cy - (r - 14) * Math.sin(panelRad);
   const angleDeg = (panelRad * 180) / Math.PI - 90;
